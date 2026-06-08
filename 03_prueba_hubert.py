@@ -82,9 +82,9 @@ def main(
     layer:      int = HUBERT_LAYER,
 ) -> dict:
 
-    print("\n" + "═" * 60)
+    print("\n" + "-" * 60)
     print("  PRUEBA 2 — HuBERT")
-    print("═" * 60)
+    print("-" * 60)
 
     # ── [0] Inventario ────────────────────────────────────────────────────────
     # Mismo inventario que la Prueba 1: mismos archivos, mismo orden.
@@ -190,7 +190,7 @@ def main(
     vocab = disambiguate(pred_labels, true_labels, label_names)
     print("\n  Vocabulario desambiguado (HuBERT):")
     for cid, info in sorted(vocab.items()):
-        print(f"    C{cid} → '{info['dominant_label']}'  "
+        print(f"    C{cid}  '{info['dominant_label']}'  "
               f"pureza={info['purity']:.2f}  N={info['size']}")
 
     vocab_rows = [{"cluster": cid, **info} for cid, info in vocab.items()]
@@ -210,7 +210,7 @@ def main(
     np.save(PROC_DATA_DIR / "metrics_hubert.npy",
             np.array([metrics], dtype=object), allow_pickle=True)
 
-    print("\n✓ Prueba 2 completada.\n")
+    print("\n Prueba 2 completada.\n")
     return metrics
 
 

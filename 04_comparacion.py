@@ -57,9 +57,9 @@ from visualization import fig_comparison_bars
 
 def main() -> None:
 
-    print("\n" + "═" * 60)
-    print("  PASO 4 — COMPARACIÓN FINAL")
-    print("═" * 60)
+    print("\n" + "-" * 60)
+    print("  PASO 4 - COMPARACIÓN FINAL")
+    print("-" * 60)
 
     # ── [1] Cargar métricas de ambas pruebas ──────────────────────────────────
     # Las métricas se guardaron con np.save(..., allow_pickle=True) en formato
@@ -147,7 +147,7 @@ def main() -> None:
         f.write("\\bottomrule\n")
         f.write("\\end{tabular}\n")
         f.write("\\end{table}\n")
-    print(f"\n  ✓ LaTeX guardado: {latex_path}")
+    print(f"\n   LaTeX guardado: {latex_path}")
 
     # ── [6] Figura de barras comparativa ─────────────────────────────────────
     # Gráfico de barras agrupadas: para cada métrica, una barra MFCC y otra HuBERT.
@@ -257,8 +257,8 @@ def main() -> None:
             )
         f.write(f"Etiquetas compartidas: {sorted(shared)}\n")
 
-    print(f"  ✓ Reporte guardado: {report_path}")
-    print("\n✓ Comparación finalizada.\n")
+    print(f"   Reporte guardado: {report_path}")
+    print("\n Comparación finalizada.\n")
 
 
 if __name__ == "__main__":

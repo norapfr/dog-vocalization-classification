@@ -1,0 +1,57 @@
+COMPARACIÓN FINAL: MFCC vs HuBERT
+==================================================
+
+Silhouette     MFCC=0.0666  HuBERT=0.1351  → HuBERT
+NMI            MFCC=0.0864  HuBERT=0.0312  → MFCC
+ARI            MFCC=0.0599  HuBERT=0.0255  → MFCC
+Pureza         MFCC=0.4584  HuBERT=0.4415  → MFCC
+
+Interpretación
+------------------------------
+En la mayoría de métricas el método ganador es: MFCC
+
+
+Silhouette
+  Mide si los clusters están bien separados internamente sin usar etiquetas reales. Valores > 0.5 indican estructura clara; < 0.2, solapamiento.
+  MFCC: 0.0666   HuBERT: 0.1351
+  Diferencia: 0.0685 a favor de HuBERT
+
+NMI
+  Mide cuánta información comparten los clusters predichos con las etiquetas reales. 0 = independencia total; 1 = coincidencia perfecta.
+  MFCC: 0.0864   HuBERT: 0.0312
+  Diferencia: 0.0552 a favor de MFCC
+
+ARI
+  Acuerdo con las etiquetas reales corregido por azar. 0 = aleatorio; 1 = perfecto. Métrica más conservadora que NMI.
+  MFCC: 0.0599   HuBERT: 0.0255
+  Diferencia: 0.0344 a favor de MFCC
+
+Pureza
+  Fracción de muestras correctamente asignadas al cluster con su etiqueta dominante. Sensible al número de clusters (más K → más pureza).
+  MFCC: 0.4584   HuBERT: 0.4415
+  Diferencia: 0.0170 a favor de MFCC
+
+
+Vocabulario MFCC
+------------------------------
+  C0: 'L-S2'  pureza=0.39  N=2276
+  C1: 'L-S1'  pureza=0.64  N=3011
+  C2: 'L-S2'  pureza=0.33  N=279
+  C3: 'L-S1'  pureza=0.40  N=1215
+  C4: 'L-S2'  pureza=0.90  N=115
+  C5: 'L-S1'  pureza=0.39  N=2391
+  C6: 'L-S1'  pureza=0.31  N=1155
+
+Vocabulario HuBERT
+------------------------------
+  C0: 'L-S2'  pureza=0.41  N=491
+  C1: 'L-S1'  pureza=0.55  N=2629
+  C2: 'L-S1'  pureza=0.38  N=1335
+  C3: 'L-S1'  pureza=0.47  N=2570
+  C4: 'L-S1'  pureza=0.38  N=770
+  C5: 'L-S1'  pureza=0.43  N=981
+  C6: 'L-S2'  pureza=0.32  N=1666
+
+Etiquetas cubiertas por MFCC   : ['L-S1', 'L-S2']
+Etiquetas cubiertas por HuBERT : ['L-S1', 'L-S2']
+Etiquetas compartidas: ['L-S1', 'L-S2']

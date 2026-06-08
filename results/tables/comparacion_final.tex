@@ -1,0 +1,18 @@
+% Tabla comparativa MFCC vs HuBERT
+% Generada automáticamente por 04_comparacion.py
+
+\begin{table}[h]
+\centering
+\caption{Comparación de métricas de clustering entre la representación MFCC y los embeddings HuBERT sobre el corpus CICESE-UT3 con $K=7$ clusters.}
+\label{tab:comparacion}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Métrica} & \textbf{MFCC} & \textbf{HuBERT} & \textbf{Mejor} \\
+\midrule
+Silhouette & 0.0666 & 0.1351 & \textbf{HuBERT} \\
+NMI & 0.0864 & 0.0312 & \textbf{MFCC} \\
+ARI & 0.0599 & 0.0255 & \textbf{MFCC} \\
+Pureza & 0.4584 & 0.4415 & \textbf{MFCC} \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,27 @@
+RESUMEN EDA — Corpus Vocalizaciones Caninas CICESE-UT3
+----------------------------------------------------
+
+Archivos totales      : 20,138
+Perros únicos         : 91
+Etiquetas presentes   : 14
+Duración total        : 417.0 min
+Duración media        : 1.242 s
+Duración mediana      : 0.747 s
+Ratio de desbalance   : 1385.14×
+Entropía normalizada  : 0.5687
+
+Distribución por etiqueta:
+  S        9,696   48.1%
+  L-S1     4,506   22.4%
+  L-S2     3,271   16.2%
+  L-A        777    3.9%
+  GR-N       542    2.7%
+  CH-N       413    2.0%
+  L-P        363    1.8%
+  L-TA       280    1.4%
+  CH-P        95    0.5%
+  L-PA        61    0.3%
+  L-S3        54    0.3%
+  GR-P        49    0.2%
+  L-H         24    0.1%
+  L-O          7    0.0%

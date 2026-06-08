@@ -105,7 +105,7 @@ def fig_label_distribution(df: pd.DataFrame) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "01_label_distribution.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ {FIGURES_DIR / '01_label_distribution.png'}")
+    print(f"   {FIGURES_DIR / '01_label_distribution.png'}")
 
 
 def fig_family_pie(df: pd.DataFrame) -> None:
@@ -134,7 +134,7 @@ def fig_family_pie(df: pd.DataFrame) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "02_family_pie.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ {FIGURES_DIR / '02_family_pie.png'}")
+    print(f"   {FIGURES_DIR / '02_family_pie.png'}")
 
 
 def fig_duration_boxplot(df: pd.DataFrame) -> None:
@@ -179,7 +179,7 @@ def fig_duration_boxplot(df: pd.DataFrame) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "03_duration_boxplot.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ {FIGURES_DIR / '03_duration_boxplot.png'}")
+    print(f"   {FIGURES_DIR / '03_duration_boxplot.png'}")
 
 
 def fig_samples_per_dog_heatmap(df: pd.DataFrame) -> None:
@@ -210,7 +210,7 @@ def fig_samples_per_dog_heatmap(df: pd.DataFrame) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "04_heatmap_dog_label.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ {FIGURES_DIR / '04_heatmap_dog_label.png'}")
+    print(f"  {FIGURES_DIR / '04_heatmap_dog_label.png'}")
 
 
 def fig_waveform_gallery(df: pd.DataFrame) -> None:
@@ -252,7 +252,7 @@ def fig_waveform_gallery(df: pd.DataFrame) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "05_waveform_gallery.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ {FIGURES_DIR / '05_waveform_gallery.png'}")
+    print(f"  {FIGURES_DIR / '05_waveform_gallery.png'}")
 
 
 def fig_spectrogram_gallery(df: pd.DataFrame) -> None:
@@ -306,7 +306,7 @@ def fig_spectrogram_gallery(df: pd.DataFrame) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "06_spectrogram_gallery.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ {FIGURES_DIR / '06_spectrogram_gallery.png'}")
+    print(f"   {FIGURES_DIR / '06_spectrogram_gallery.png'}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -345,7 +345,7 @@ def fig_elbow(k_list: list, inertias: list, title: str) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / f"elbow_{safe_title}.png", dpi=150)
     plt.close()
-    print(f"  ✓ elbow_{safe_title}.png")
+    print(f"  elbow_{safe_title}.png")
 
 
 def fig_silhouette_bars(k_list: list, silhouettes: list, title: str) -> None:
@@ -378,7 +378,7 @@ def fig_silhouette_bars(k_list: list, silhouettes: list, title: str) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / f"silhouette_{safe_title}.png", dpi=150)
     plt.close()
-    print(f"  ✓ silhouette_{safe_title}.png")
+    print(f"   silhouette_{safe_title}.png")
 
 
 def fig_tsne(
@@ -419,7 +419,7 @@ def fig_tsne(
     X_2d   = TSNE(
         n_components=2,
         perplexity=30,
-        n_iter=1000,
+        max_iter=1000,
         random_state=42,   # para reproducibilidad
     ).fit_transform(X_sc)
 
@@ -456,7 +456,7 @@ def fig_tsne(
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / f"tsne_{safe_title}.png", dpi=150)
     plt.close()
-    print(f"  ✓ tsne_{safe_title}.png")
+    print(f"   tsne_{safe_title}.png")
 
 
 def fig_confusion_heatmap(
@@ -521,7 +521,7 @@ def fig_confusion_heatmap(
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / f"confusion_{safe_title}.png", dpi=150)
     plt.close()
-    print(f"  ✓ confusion_{safe_title}.png")
+    print(f"   confusion_{safe_title}.png")
 
 
 def fig_vocabulary_table(vocab: dict, title: str) -> None:
@@ -581,7 +581,7 @@ def fig_vocabulary_table(vocab: dict, title: str) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / f"vocab_{safe_title}.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ vocab_{safe_title}.png")
+    print(f"   vocab_{safe_title}.png")
 
 
 def fig_comparison_bars(metrics_mfcc: dict, metrics_hubert: dict) -> None:
@@ -630,4 +630,4 @@ def fig_comparison_bars(metrics_mfcc: dict, metrics_hubert: dict) -> None:
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "comparacion_mfcc_vs_hubert.png", dpi=150)
     plt.close()
-    print(f"  ✓ comparacion_mfcc_vs_hubert.png")
+    print(f"   comparacion_mfcc_vs_hubert.png")

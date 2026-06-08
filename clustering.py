@@ -208,7 +208,7 @@ def evaluate(
 
     ══════════════════════════════════════════════════════════════
     MÉTRICAS EXTERNAS  (comparan con las etiquetas reales)
-    ══════════════════════════════════════════════════════════════
+    ═════════════════════════════════════════════════════════════
 
     NMI (Normalized Mutual Information)
     ─────────────────────────────────────
@@ -372,7 +372,7 @@ def print_results(
     Imprime en consola el resumen completo al estilo tabla de paper científico.
     Útil para revisar resultados rápidamente sin abrir archivos CSV.
     """
-    sep = "─" * 60
+    sep = "-" * 60
     print(f"\n{sep}")
     print("  RESULTADOS CLUSTERING")
     print(sep)
@@ -384,7 +384,7 @@ def print_results(
     ]:
         m     = metrics_mfcc[key]
         h     = metrics_hubert[key]
-        mejor = "← MFCC" if m >= h else "← HuBERT"
+        mejor = "- MFCC" if m >= h else "- HuBERT"
         print(f"  {label:<14} {m:>10.4f} {h:>10.4f}  {mejor}")
 
     for tag, vocab in [("MFCC", vocab_mfcc), ("HuBERT", vocab_hubert)]:
