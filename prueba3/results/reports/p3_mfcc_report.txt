@@ -1,0 +1,15 @@
+PRUEBA 3A - MFCC + BALANCEO + CLUSTERING POR FAMILIA
+=======================================================
+
+Estrategias aplicadas:
+  A) Exclusion de S, L-H, L-O
+  B) Submuestreo: max 363 muestras por clase
+  C) Clustering jerarquico por familia
+
+  Familia  K    N  Silhouette    NMI    ARI  Pureza
+ Ladridos  7 1847      0.0561 0.2722 0.1825  0.4857
+Chillidos  2  458      0.3405 0.0033 0.0328  0.7926
+
+Comparacion con Prueba 1 (MFCC global):
+  P1 NMI=0.0864  ARI=0.0599  Pureza=0.4584
+  P3 resultados por familia (ver tabla arriba)

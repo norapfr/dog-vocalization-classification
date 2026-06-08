@@ -1,0 +1,17 @@
+% Tabla comparativa P1/P2 vs P3
+
+\begin{table}[h]
+\centering
+\caption{Comparacion de metricas: estrategia global (P1/P2) vs. balanceo y clustering por familia (P3). Los valores de P3 son medias ponderadas por N de familia.}
+\label{tab:p3_comparacion}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Experimento} & \textbf{Silhouette} & \textbf{NMI} & \textbf{ARI} & \textbf{Pureza} \\
+\midrule
+P1 MFCC (global) & 0.0666 & 0.0864 & 0.0599 & 0.4584 \\
+P2 HuBERT (global) & 0.1351 & 0.0312 & 0.0255 & 0.4415 \\
+P3 MFCC (familia) & 0.1126 & 0.2188 & 0.1528 & 0.5467 \\
+P3 HuBERT (familia) & 0.1873 & 0.0587 & 0.0514 & 0.4191 \\
+\bottomrule
+\end{tabular}
+\end{table}

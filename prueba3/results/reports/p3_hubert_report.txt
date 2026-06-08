@@ -1,0 +1,15 @@
+PRUEBA 3B - HuBERT + BALANCEO + CLUSTERING POR FAMILIA
+=======================================================
+
+Estrategias aplicadas:
+  A) Exclusion de S, L-H, L-O
+  B) Submuestreo: max 363 muestras por clase
+  C) Clustering jerarquico por familia
+
+  Familia  K    N  Silhouette    NMI    ARI  Pureza
+ Ladridos  7 1847      0.1392 0.0723 0.0552  0.3265
+Chillidos  2  458      0.3813 0.0039 0.0362  0.7926
+
+Comparacion con Prueba 2 (HuBERT global):
+  P2 NMI=0.0312  ARI=0.0255  Pureza=0.4415
+  P3 resultados por familia (ver tabla arriba)

@@ -1,0 +1,3 @@
+cluster,dominant_label,purity,size,distribution
+0,CH-N,0.8009950248756219,402,"{'CH-P': 80, 'CH-N': 322}"
+1,CH-N,0.7321428571428571,56,"{'CH-P': 15, 'CH-N': 41}"
