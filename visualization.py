@@ -1,533 +1,633 @@
 """
-visualization.py
-================
-Genera todas las figuras del trabajo de investigación.
-Cada función guarda su figura en FIGURES_DIR y la devuelve.
+visualization.py  —  Todas las figuras del proyecto
+====================================================
 
-Figuras EDA
+ORGANIZACIÓN DEL MÓDULO
+-------------------------
+Dos bloques de funciones:
+
+  BLOQUE A — Figuras EDA (llamadas desde 01_eda.py)
+    fig_label_distribution     → barras: N segmentos por etiqueta
+    fig_family_pie             → pastel: proporción por familia
+    fig_duration_boxplot       → boxplot: distribución de duraciones
+    fig_samples_per_dog_heatmap→ heatmap: perro × etiqueta
+    fig_waveform_gallery       → galería de formas de onda
+    fig_spectrogram_gallery    → galería de espectrogramas Mel
+
+  BLOQUE B — Figuras de clustering (llamadas desde 02, 03, 04)
+    fig_elbow                  → curva del codo (inercia vs K)
+    fig_silhouette_bars        → barras Silhouette vs K
+    fig_tsne                   → proyección t-SNE 2D
+    fig_confusion_heatmap      → heatmap cluster vs etiqueta real
+    fig_vocabulary_table       → tabla resumen del vocabulario
+    fig_comparison_bars        → barras comparativas MFCC vs HuBERT
+
+CONVENCIÓN
 -----------
-fig_label_distribution(df)     → barras horizontales por etiqueta
-fig_family_pie(df)             → pastel por familia
-fig_duration_boxplot(df)       → boxplot duración por etiqueta
-fig_samples_per_dog(df)        → muestras por perro (heatmap etiqueta×perro)
-fig_audio_waveform(df, label)  → forma de onda de ejemplo por etiqueta
-fig_spectrogram(df, label)     → espectrograma mel de ejemplo
-
-Figuras de clustering
----------------------
-fig_tsne(X, pred, true, names, title)
-fig_confusion_heatmap(pred, true, label_names, title)
-fig_elbow(X, k_range, title)
-fig_silhouette_bars(k_range, scores, title)
-fig_vocabulary_table(vocab, title)
-
-Figura comparativa
-------------------
-fig_comparison_bars(metrics_mfcc, metrics_hubert)
+Todas las funciones:
+  - Reciben los datos como argumentos (sin acceder a variables globales)
+  - Guardan la figura automáticamente en FIGURES_DIR
+  - Llaman a plt.close() para liberar memoria (crucial con muchas figuras)
+  - No devuelven nada (efectos secundarios: archivos en disco)
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import librosa
-import librosa.display
+import matplotlib
+matplotlib.use("Agg")   # backend sin pantalla: funciona en servidores y WSL
+                        # "Agg" = Anti-Grain Geometry, renderiza a fichero
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
+import matplotlib.ticker as ticker
 import numpy as np
 import pandas as pd
-import seaborn as sns
-from sklearn.decomposition import PCA
-from sklearn.manifold import TSNE
-from sklearn.preprocessing import StandardScaler
+from sklearn.manifold        import TSNE
+from sklearn.preprocessing   import StandardScaler
 
 try:
-    from config import FIGURES_DIR, LABEL_NAMES, SAMPLE_RATE, N_FFT, HOP_LENGTH
+    from config import FIGURES_DIR, SAMPLE_RATE, N_FFT, HOP_LENGTH
+    from features_mfcc import load_and_pad
 except ImportError:
-    from src.config import FIGURES_DIR, LABEL_NAMES, SAMPLE_RATE, N_FFT, HOP_LENGTH
+    from src.config import FIGURES_DIR, SAMPLE_RATE, N_FFT, HOP_LENGTH
+    from src.features_mfcc import load_and_pad
 
-# ─── Paleta común ─────────────────────────────────────────────
-PALETTE_FAMILY = {
-    "Ladridos":  "#7F77DD",
-    "Chillidos": "#1D9E75",
-    "Gruñidos":  "#D85A30",
-    "Fondo":     "#888780",
+# Paleta de colores por familia de vocalización
+# Colores escogidos para ser distinguibles en blanco y negro (accesibilidad)
+FAMILY_COLORS = {
+    "Ladridos":  "#4C72B0",   # azul
+    "Chillidos": "#55A868",   # verde
+    "Gruñidos":  "#C44E52",   # rojo
+    "Fondo":     "#8C8C8C",   # gris
 }
-CMAP_CONF = "Blues"
 
+# ─────────────────────────────────────────────────────────────────────────────
+# BLOQUE A — FIGURAS EDA
+# ─────────────────────────────────────────────────────────────────────────────
 
-def _save(fig: plt.Figure, name: str, out_dir: Path = FIGURES_DIR) -> Path:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / name
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"  ✓ Guardada: {path.name}")
-    return path
-
-
-# ─────────────────────────────────────────────────────────────
-# EDA — DISTRIBUCIÓN DE ETIQUETAS
-# ─────────────────────────────────────────────────────────────
-
-def fig_label_distribution(df: pd.DataFrame, out_dir: Path = FIGURES_DIR) -> Path:
+def fig_label_distribution(df: pd.DataFrame) -> None:
     """
-    Barras horizontales ordenadas por frecuencia, coloreadas por familia.
-    Incluye conteo y porcentaje en cada barra.
+    Barras horizontales: número de segmentos por etiqueta, coloreadas por familia.
+
+    ¿Por qué horizontal? Las etiquetas tienen nombres largos (L-S1, CH-N, etc.)
+    que no caben en barras verticales sin rotar el texto y dificultar la lectura.
+
+    Orden: de mayor a menor N, para que visualmente se aprecie el desbalance
+    (la clase 'S' y 'L-S1' dominan claramente).
     """
-    counts = (
-        df.groupby(["label", "label_name", "family"])
+    per_label = (
+        df.groupby(["label", "family"])
         .size()
         .reset_index(name="n")
-        .sort_values("n", ascending=True)
+        .sort_values("n", ascending=True)   # ascending=True porque barh las invierte
     )
-    total = counts["n"].sum()
 
-    fig, ax = plt.subplots(figsize=(9, 6))
-    colors = [PALETTE_FAMILY.get(f, "#888780") for f in counts["family"]]
+    colors = [FAMILY_COLORS.get(f, "#999") for f in per_label["family"]]
 
-    bars = ax.barh(counts["label_name"], counts["n"], color=colors, edgecolor="none")
+    fig, ax = plt.subplots(figsize=(10, 7))
+    bars = ax.barh(per_label["label"], per_label["n"], color=colors)
 
-    for bar, n in zip(bars, counts["n"]):
-        pct = n / total * 100
-        ax.text(
-            bar.get_width() + total * 0.004,
-            bar.get_y() + bar.get_height() / 2,
-            f"{n:,}  ({pct:.1f}%)",
-            va="center", ha="left", fontsize=9,
-        )
+    # Anotar el valor numérico al final de cada barra
+    for bar, n in zip(bars, per_label["n"]):
+        ax.text(bar.get_width() + 30, bar.get_y() + bar.get_height() / 2,
+                f"{n:,}", va="center", fontsize=9)
 
-    # Leyenda de familias
+    # Leyenda manual para las familias
     from matplotlib.patches import Patch
-    handles = [Patch(color=c, label=f) for f, c in PALETTE_FAMILY.items()
-               if f in counts["family"].values]
-    ax.legend(handles=handles, loc="lower right", fontsize=9, framealpha=0.8)
+    legend_elements = [
+        Patch(facecolor=c, label=f) for f, c in FAMILY_COLORS.items()
+    ]
+    ax.legend(handles=legend_elements, loc="lower right", fontsize=9)
 
     ax.set_xlabel("Número de segmentos")
-    ax.set_title("Distribución de muestras por etiqueta", fontweight="bold")
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f"{int(x):,}"))
-    ax.set_xlim(0, counts["n"].max() * 1.2)
-    sns.despine(ax=ax, left=True)
-    ax.tick_params(left=False)
-    fig.tight_layout()
-    return _save(fig, "01_label_distribution.png", out_dir)
+    ax.set_title("Distribución de segmentos por etiqueta semántica")
+    ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda x, _: f"{int(x):,}"))
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "01_label_distribution.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ {FIGURES_DIR / '01_label_distribution.png'}")
 
 
-def fig_family_pie(df: pd.DataFrame, out_dir: Path = FIGURES_DIR) -> Path:
-    """Gráfico de pastel por familia de vocalización."""
-    counts = df.groupby("family").size().sort_values(ascending=False)
-    colors = [PALETTE_FAMILY.get(f, "#888780") for f in counts.index]
+def fig_family_pie(df: pd.DataFrame) -> None:
+    """
+    Gráfico de pastel: proporción de segmentos por familia.
 
-    fig, ax = plt.subplots(figsize=(6, 6))
+    Muestra de un vistazo que los ladridos son ~46% del corpus
+    (o ~89% de las vocalizaciones reales excluyendo fondo).
+    """
+    per_family = df.groupby("family").size().reset_index(name="n")
+    colors = [FAMILY_COLORS.get(f, "#999") for f in per_family["family"]]
+
+    fig, ax = plt.subplots(figsize=(7, 7))
     wedges, texts, autotexts = ax.pie(
-        counts.values,
-        labels=counts.index,
+        per_family["n"],
+        labels=per_family["family"],
+        autopct="%1.1f%%",        # mostrar porcentaje en cada sector
         colors=colors,
-        autopct="%1.1f%%",
         startangle=140,
-        wedgeprops={"edgecolor": "white", "linewidth": 1.5},
+        pctdistance=0.82,
     )
     for t in autotexts:
-        t.set_fontsize(10)
-    ax.set_title("Distribución por familia de vocalización", fontweight="bold")
-    fig.tight_layout()
-    return _save(fig, "02_family_pie.png", out_dir)
+        t.set_fontsize(11)
+
+    ax.set_title("Distribución por familia de vocalización")
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "02_family_pie.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ {FIGURES_DIR / '02_family_pie.png'}")
 
 
-def fig_duration_boxplot(df: pd.DataFrame, out_dir: Path = FIGURES_DIR) -> Path:
+def fig_duration_boxplot(df: pd.DataFrame) -> None:
     """
-    Boxplot de duración (segundos) por etiqueta.
-    Solo incluye archivos con duración válida (> 0).
+    Boxplot de la distribución de duraciones por etiqueta.
+
+    Un boxplot muestra: mediana (línea), IQR (caja), rango (bigotes) y outliers (puntos).
+    Permite identificar etiquetas con alta varianza (S, CH-N) y con baja varianza (L-P).
+    La escala logarítmica en el eje Y facilita ver simultáneamente segmentos
+    de 0.1 s y outliers de 60+ s.
     """
     valid = df[df["duration_s"] > 0].copy()
     order = (
-        valid.groupby("label")["duration_s"].median()
-        .sort_values(ascending=False).index.tolist()
+        valid.groupby("label")["duration_s"]
+        .median()
+        .sort_values()
+        .index.tolist()
     )
-    name_map = {k: v for k, v in LABEL_NAMES.items()}
-    valid["label_name_short"] = valid["label"]
 
-    fig, ax = plt.subplots(figsize=(11, 5))
-    palette = {
-        lbl: PALETTE_FAMILY.get(df.loc[df["label"] == lbl, "family"].iloc[0], "#888")
-        for lbl in valid["label"].unique()
-    }
-    sns.boxplot(
-        data=valid, x="label", y="duration_s", order=order,
-        palette=palette, linewidth=0.8, fliersize=2, ax=ax,
-    )
-    ax.set_xlabel("")
-    ax.set_ylabel("Duración (s)")
-    ax.set_title("Distribución de duración por etiqueta", fontweight="bold")
-    ax.set_xticklabels(order, rotation=35, ha="right", fontsize=9)
-    sns.despine(ax=ax)
-    fig.tight_layout()
-    return _save(fig, "03_duration_boxplot.png", out_dir)
-
-
-def fig_samples_per_dog_heatmap(df: pd.DataFrame, out_dir: Path = FIGURES_DIR) -> Path:
-    """
-    Heatmap etiqueta × perro (top-25 perros con más muestras).
-    Muestra qué etiquetas tiene cada perro y cuántas muestras.
-    """
-    top_dogs = (
-        df.groupby("dog_name").size().nlargest(25).index.tolist()
-    )
-    pivot = (
-        df[df["dog_name"].isin(top_dogs)]
-        .groupby(["label", "dog_name"])
-        .size()
-        .unstack(fill_value=0)
-    )
+    data_by_label = [valid[valid["label"] == lbl]["duration_s"].values for lbl in order]
 
     fig, ax = plt.subplots(figsize=(14, 6))
-    sns.heatmap(
-        pivot, cmap="YlOrBr", linewidths=0.3, linecolor="#ddd",
-        annot=True, fmt="d", annot_kws={"size": 7},
-        cbar_kws={"label": "N segmentos"},
-        ax=ax,
+    bp = ax.boxplot(
+        data_by_label,
+        labels=order,
+        patch_artist=True,   # rellenar las cajas con color
+        showfliers=True,     # mostrar outliers como puntos
+        flierprops={"marker": "o", "markersize": 3, "alpha": 0.3},
     )
-    ax.set_title("Muestras por etiqueta y perro (top-25)", fontweight="bold")
-    ax.set_xlabel("Perro")
-    ax.set_ylabel("Etiqueta")
-    ax.tick_params(axis="x", rotation=45, labelsize=8)
-    fig.tight_layout()
-    return _save(fig, "04_heatmap_dog_label.png", out_dir)
+
+    # Colorear las cajas según familia
+    family_map = df.drop_duplicates("label").set_index("label")["family"].to_dict()
+    for patch, lbl in zip(bp["boxes"], order):
+        patch.set_facecolor(FAMILY_COLORS.get(family_map.get(lbl, ""), "#999"))
+        patch.set_alpha(0.7)
+
+    ax.set_yscale("log")   # escala log para ver outliers y valores pequeños juntos
+    ax.set_ylabel("Duración (s) — escala logarítmica")
+    ax.set_xlabel("Etiqueta")
+    ax.set_title("Distribución de duración por etiqueta semántica")
+    ax.tick_params(axis="x", rotation=30)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "03_duration_boxplot.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ {FIGURES_DIR / '03_duration_boxplot.png'}")
 
 
-def fig_waveform_gallery(
-    df: pd.DataFrame,
-    labels: list[str] | None = None,
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
+def fig_samples_per_dog_heatmap(df: pd.DataFrame) -> None:
+    """
+    Heatmap N_segmentos × (top-25 perros × etiquetas).
+
+    Permite detectar sesgo de sujeto: si un perro contribuye con el 80% de
+    muestras de una etiqueta, el modelo aprenderá características de ese
+    perro individual, no de la categoría semántica en general.
+    Ayuda a decidir si hace falta estratificación por sujeto en el split.
+    """
+    top_dogs = df["dog_name"].value_counts().head(25).index
+    sub      = df[df["dog_name"].isin(top_dogs)]
+    pivot    = sub.pivot_table(
+        index="dog_name", columns="label", values="file_path",
+        aggfunc="count", fill_value=0,
+    )
+
+    fig, ax = plt.subplots(figsize=(14, 9))
+    im = ax.imshow(pivot.values, aspect="auto", cmap="YlOrRd")
+    plt.colorbar(im, ax=ax, label="N segmentos")
+
+    ax.set_xticks(range(len(pivot.columns)))
+    ax.set_xticklabels(pivot.columns, rotation=45, ha="right", fontsize=9)
+    ax.set_yticks(range(len(pivot.index)))
+    ax.set_yticklabels(pivot.index, fontsize=8)
+    ax.set_title("Distribución de segmentos por perro (top-25) y etiqueta")
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "04_heatmap_dog_label.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ {FIGURES_DIR / '04_heatmap_dog_label.png'}")
+
+
+def fig_waveform_gallery(df: pd.DataFrame) -> None:
     """
     Galería de formas de onda: un ejemplo representativo por etiqueta.
-    Elige el ejemplo cuya duración es la más cercana a la mediana de su clase.
+
+    La forma de onda muestra amplitud vs tiempo. Permite comparar:
+    - Ladridos: estructura impulsiva (picos), cortos y repetitivos
+    - Chillidos: señal continua con envolvente sostenida
+    - Gruñidos: señal continua con amplitud baja y textura rugosa
+    - Fondo: amplitud aproximadamente constante y baja
     """
-    if labels is None:
-        labels = sorted(df["label"].unique())
-    labels = [l for l in labels if l in df["label"].values]
+    labels = df["label"].unique()
+    n_cols = 4
+    n_rows = int(np.ceil(len(labels) / n_cols))
 
-    n = len(labels)
-    ncols = 3
-    nrows = (n + ncols - 1) // ncols
-
-    fig, axes = plt.subplots(nrows, ncols, figsize=(13, 3 * nrows))
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, n_rows * 3))
     axes = axes.flatten()
 
-    for i, label in enumerate(labels):
-        subset = df[df["label"] == label].copy()
-        median_dur = subset["duration_s"].median()
-        row = subset.iloc[(subset["duration_s"] - median_dur).abs().argsort().iloc[0]]
-
+    for i, lbl in enumerate(sorted(labels)):
+        sample = df[df["label"] == lbl].iloc[0]
         try:
-            y, sr = librosa.load(str(row["file_path"]), sr=SAMPLE_RATE, mono=True,
-                                 duration=5.0)
+            import librosa
+            y, sr = librosa.load(str(sample["file_path"]), sr=SAMPLE_RATE, mono=True)
+            t = np.arange(len(y)) / sr
+            axes[i].plot(t, y, linewidth=0.5, color=FAMILY_COLORS.get(
+                sample.get("family", ""), "#555"))
+            axes[i].set_title(f"{lbl}\n({sample.get('label_name', '')})", fontsize=8)
+            axes[i].set_xlabel("Tiempo (s)", fontsize=7)
+            axes[i].set_ylim(-1.05, 1.05)
         except Exception:
-            axes[i].set_visible(False)
-            continue
+            axes[i].text(0.5, 0.5, "Error", ha="center", va="center")
+            axes[i].set_title(lbl, fontsize=8)
 
-        t = np.linspace(0, len(y) / sr, len(y))
-        color = PALETTE_FAMILY.get(row["family"], "#888")
-        axes[i].plot(t, y, color=color, lw=0.5, alpha=0.85)
-        axes[i].set_title(
-            f"{label} — {LABEL_NAMES.get(label, label)}", fontsize=9, fontweight="bold"
-        )
-        axes[i].set_xlabel("Tiempo (s)", fontsize=7)
-        axes[i].set_ylabel("Amplitud", fontsize=7)
-        axes[i].tick_params(labelsize=7)
-        sns.despine(ax=axes[i])
+    for j in range(i + 1, len(axes)):
+        axes[j].set_visible(False)   # ocultar subplots vacíos
+
+    fig.suptitle("Galería de formas de onda por etiqueta", fontsize=12, y=1.02)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "05_waveform_gallery.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ {FIGURES_DIR / '05_waveform_gallery.png'}")
+
+
+def fig_spectrogram_gallery(df: pd.DataFrame) -> None:
+    """
+    Galería de espectrogramas Mel: un ejemplo representativo por etiqueta.
+
+    El espectrograma Mel muestra energía en frecuencia (eje Y, escala Mel)
+    vs tiempo (eje X). La escala Mel es perceptualmente lineal para el oído.
+    Colormap 'magma': oscuro = poca energía, claro/amarillo = mucha energía.
+
+    Esta figura es la motivación visual para usar MFCCs:
+    si los espectrogramas de distintas etiquetas son claramente diferentes,
+    la envolvente espectral (que capturan los MFCCs) debería ser discriminativa.
+    """
+    import librosa
+    import librosa.display
+
+    labels = df["label"].unique()
+    n_cols = 4
+    n_rows = int(np.ceil(len(labels) / n_cols))
+
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, n_rows * 3))
+    axes = axes.flatten()
+
+    for i, lbl in enumerate(sorted(labels)):
+        sample = df[df["label"] == lbl].iloc[0]
+        try:
+            y, sr = librosa.load(str(sample["file_path"]), sr=SAMPLE_RATE, mono=True)
+            # Mel spectrogram: espectrograma con banco de filtros Mel
+            # n_mels=64: 64 bandas de frecuencia en escala Mel
+            S = librosa.feature.melspectrogram(
+                y=y, sr=sr, n_fft=N_FFT, hop_length=HOP_LENGTH, n_mels=64,
+            )
+            # power_to_db: convierte potencia lineal a decibelios (escala logarítmica)
+            # ref=np.max normaliza respecto al máximo del espectrograma
+            S_db = librosa.power_to_db(S, ref=np.max)
+            librosa.display.specshow(
+                S_db, sr=sr, hop_length=HOP_LENGTH,
+                x_axis="time", y_axis="mel",
+                ax=axes[i], cmap="magma",
+            )
+            axes[i].set_title(f"{lbl} — {sample.get('label_name', '')}", fontsize=8)
+        except Exception:
+            axes[i].text(0.5, 0.5, "Error", ha="center", va="center")
+            axes[i].set_title(lbl, fontsize=8)
 
     for j in range(i + 1, len(axes)):
         axes[j].set_visible(False)
 
-    fig.suptitle("Ejemplos de forma de onda por etiqueta", fontweight="bold", y=1.01)
-    fig.tight_layout()
-    return _save(fig, "05_waveform_gallery.png", out_dir)
+    fig.suptitle("Galería de espectrogramas Mel por etiqueta", fontsize=12, y=1.02)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "06_spectrogram_gallery.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ {FIGURES_DIR / '06_spectrogram_gallery.png'}")
 
 
-def fig_spectrogram_gallery(
-    df: pd.DataFrame,
-    labels: list[str] | None = None,
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
+# ─────────────────────────────────────────────────────────────────────────────
+# BLOQUE B — FIGURAS DE CLUSTERING
+# ─────────────────────────────────────────────────────────────────────────────
+
+def fig_elbow(k_list: list, inertias: list, title: str) -> None:
     """
-    Galería de espectrogramas Mel (dB): un ejemplo representativo por etiqueta.
+    Curva del codo: inercia de K-Means vs número de clusters K.
+
+    La inercia decrece monótonamente con K. El "codo" es el punto donde
+    la reducción de inercia al añadir un cluster más se hace marginal.
+    Visualmente es el punto de inflexión de la curva.
+
+    ¿Por qué no siempre hay un codo claro?
+    En datos reales con clusters solapados, la curva puede ser suave
+    sin un codo pronunciado → se usa Silhouette como criterio complementario.
     """
-    if labels is None:
-        labels = sorted(df["label"].unique())
-    labels = [l for l in labels if l in df["label"].values]
+    safe_title = title.replace(" ", "_").lower()
 
-    n = len(labels)
-    ncols = 3
-    nrows = (n + ncols - 1) // ncols
-
-    fig, axes = plt.subplots(nrows, ncols, figsize=(13, 3 * nrows))
-    axes = axes.flatten()
-
-    for i, label in enumerate(labels):
-        subset = df[df["label"] == label].copy()
-        median_dur = subset["duration_s"].median()
-        row = subset.iloc[(subset["duration_s"] - median_dur).abs().argsort().iloc[0]]
-
-        try:
-            y, sr = librosa.load(str(row["file_path"]), sr=SAMPLE_RATE, mono=True,
-                                 duration=5.0)
-        except Exception:
-            axes[i].set_visible(False)
-            continue
-
-        S = librosa.feature.melspectrogram(
-            y=y, sr=sr, n_mels=64, n_fft=N_FFT, hop_length=HOP_LENGTH
-        )
-        S_db = librosa.power_to_db(S, ref=np.max)
-
-        img = librosa.display.specshow(
-            S_db, sr=sr, hop_length=HOP_LENGTH,
-            x_axis="time", y_axis="mel", ax=axes[i], cmap="magma",
-        )
-        axes[i].set_title(
-            f"{label} — {LABEL_NAMES.get(label, label)}", fontsize=9, fontweight="bold"
-        )
-        axes[i].tick_params(labelsize=7)
-
-    for j in range(i + 1, len(axes)):
-        axes[j].set_visible(False)
-
-    fig.suptitle("Espectrogramas Mel por etiqueta", fontweight="bold", y=1.01)
-    fig.tight_layout()
-    return _save(fig, "06_spectrogram_gallery.png", out_dir)
-
-
-# ─────────────────────────────────────────────────────────────
-# CLUSTERING
-# ─────────────────────────────────────────────────────────────
-
-def fig_elbow(
-    k_range: list[int],
-    inertias: list[float],
-    title: str = "",
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
-    """Curva del codo (inertia vs K) para elegir número de clusters."""
-    fig, ax = plt.subplots(figsize=(7, 4))
-    ax.plot(k_range, inertias, "o-", color="#7F77DD", lw=2, ms=6)
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(k_list, inertias, "o-", color="#4C72B0", linewidth=2, markersize=6)
     ax.set_xlabel("Número de clusters K")
-    ax.set_ylabel("Inercia (suma distancias²)")
-    ax.set_title(title or "Curva del codo — selección de K", fontweight="bold")
-    ax.xaxis.set_major_locator(mticker.MultipleLocator(1))
-    sns.despine(ax=ax)
-    fig.tight_layout()
-    name = f"elbow_{title.lower().replace(' ', '_')[:20]}.png"
-    return _save(fig, name, out_dir)
+    ax.set_ylabel("Inercia (suma de distancias al cuadrado)")
+    ax.set_title(f"Curva del Codo — {title}")
+    ax.xaxis.set_major_locator(ticker.MaxNLocator(integer=True))
+
+    # Anotar el punto de menor segunda derivada (codo aproximado)
+    if len(inertias) > 2:
+        second_deriv = np.diff(np.diff(inertias))
+        elbow_idx    = int(np.argmax(second_deriv)) + 1
+        ax.axvline(x=k_list[elbow_idx], color="red", linestyle="--",
+                   alpha=0.7, label=f"Codo aprox. K={k_list[elbow_idx]}")
+        ax.legend()
+
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / f"elbow_{safe_title}.png", dpi=150)
+    plt.close()
+    print(f"  ✓ elbow_{safe_title}.png")
 
 
-def fig_silhouette_bars(
-    k_range: list[int],
-    scores: list[float],
-    title: str = "",
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
-    """Barras de Silhouette score vs K."""
-    best_k = k_range[int(np.argmax(scores))]
-    colors = ["#7F77DD" if k == best_k else "#D3D1C7" for k in k_range]
+def fig_silhouette_bars(k_list: list, silhouettes: list, title: str) -> None:
+    """
+    Barras del Silhouette score para cada K.
 
-    fig, ax = plt.subplots(figsize=(7, 4))
-    ax.bar(k_range, scores, color=colors, edgecolor="none")
+    Barra más alta = K con mejor separación/cohesión.
+    La línea roja marca el K configurado (n_clusters=7) para que sea
+    fácil comparar el K óptimo matemático con el K semántico.
+    """
+    safe_title = title.replace(" ", "_").lower()
+    best_idx   = int(np.argmax(silhouettes))
+
+    colors = ["#C44E52" if i == best_idx else "#4C72B0"
+              for i in range(len(k_list))]
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    bars = ax.bar(k_list, silhouettes, color=colors, edgecolor="white")
+
+    # Anotar valor en cada barra
+    for bar, s in zip(bars, silhouettes):
+        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.002,
+                f"{s:.3f}", ha="center", va="bottom", fontsize=8)
+
+    ax.axvline(x=7, color="green", linestyle="--", alpha=0.7, label="K=7 (semántico)")
     ax.set_xlabel("Número de clusters K")
     ax.set_ylabel("Silhouette score")
-    ax.set_title(title or "Silhouette score vs K", fontweight="bold")
-    ax.axhline(0, color="gray", lw=0.8, ls="--")
-    ax.xaxis.set_major_locator(mticker.MultipleLocator(1))
-    ax.annotate(
-        f"K óptimo = {best_k}",
-        xy=(best_k, max(scores)),
-        xytext=(best_k + 0.3, max(scores) + 0.01),
-        arrowprops={"arrowstyle": "->", "color": "#333"},
-        fontsize=9,
-    )
-    sns.despine(ax=ax)
-    fig.tight_layout()
-    name = f"silhouette_{title.lower().replace(' ', '_')[:20]}.png"
-    return _save(fig, name, out_dir)
+    ax.set_title(f"Silhouette score por K — {title}")
+    ax.legend()
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / f"silhouette_{safe_title}.png", dpi=150)
+    plt.close()
+    print(f"  ✓ silhouette_{safe_title}.png")
 
 
 def fig_tsne(
-    X: np.ndarray,
+    X:           np.ndarray,
     pred_labels: np.ndarray,
     true_labels: np.ndarray,
     label_names: list[str],
-    title: str,
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
+    title:       str,
+) -> None:
     """
-    Proyección t-SNE 2D.
-    Panel izquierdo → clusters predichos.
-    Panel derecho  → etiquetas reales.
+    Proyección t-SNE 2D de los embeddings, con dos subplots:
+      - Izquierda: coloreado por cluster predicho (K-Means)
+      - Derecha:   coloreado por etiqueta real
+
+    ¿Qué es t-SNE?
+    t-distributed Stochastic Neighbor Embedding reduce alta dimensionalidad
+    a 2D preservando relaciones de vecindad local:
+    - Puntos cercanos en el espacio original → cercanos en 2D
+    - Puntos lejanos → separados en 2D
+
+    Interpretación:
+    - Si los colores de ambos subplots coinciden → el clustering descubrió
+      la estructura semántica real (buen resultado)
+    - Si hay mezcla de colores → los clusters no corresponden a clases reales
+
+    Limitación de t-SNE:
+    - Estocástico (diferentes seeds → diferentes proyecciones).
+    - No preserva distancias globales, solo locales.
+    - Solo para visualización, no para medir calidad del clustering.
+
+    perplexity=30: balance entre estructura local y global (estándar).
+    n_iter=1000: iteraciones para convergencia (más → mejor, pero más lento).
     """
-    print(f"  Calculando t-SNE ({len(X)} puntos)…")
-    X_sc = StandardScaler().fit_transform(X)
+    safe_title = title.replace(" ", "_").lower()
 
-    # Reducir dimensión primero con PCA si X es muy grande
-    if X_sc.shape[1] > 50:
-        n_comp = min(50, X_sc.shape[0] - 1, X_sc.shape[1])
-        X_sc = PCA(n_components=n_comp, random_state=42).fit_transform(X_sc)
-
-    X_2d = TSNE(
-        n_components=2, perplexity=min(30, len(X) // 4),
-        random_state=42, n_iter=1000, learning_rate="auto", init="pca",
+    print("  Calculando t-SNE (puede tardar 1-3 min para N>10000)…")
+    X_sc   = StandardScaler().fit_transform(X)
+    X_2d   = TSNE(
+        n_components=2,
+        perplexity=30,
+        n_iter=1000,
+        random_state=42,   # para reproducibilidad
     ).fit_transform(X_sc)
 
-    n_pred  = len(np.unique(pred_labels))
-    palette = sns.color_palette("tab10", n_colors=max(n_pred, len(label_names)))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(18, 7))
 
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    fig.suptitle(title, fontweight="bold")
+    # Subplot izquierdo: clusters predichos
+    scatter1 = ax1.scatter(
+        X_2d[:, 0], X_2d[:, 1],
+        c=pred_labels, cmap="tab10",
+        s=5, alpha=0.6, linewidths=0,
+    )
+    plt.colorbar(scatter1, ax=ax1, label="Cluster predicho")
+    ax1.set_title(f"Clusters predichos — {title}")
+    ax1.set_xlabel("t-SNE dim 1")
+    ax1.set_ylabel("t-SNE dim 2")
 
-    # Izquierda: clusters predichos
-    ax = axes[0]
-    for c in sorted(np.unique(pred_labels)):
-        m = pred_labels == c
-        ax.scatter(X_2d[m, 0], X_2d[m, 1], s=8, alpha=0.55,
-                   color=palette[c % len(palette)], label=f"C{c}")
-    ax.set_title("Clusters predichos")
-    ax.legend(fontsize=7, markerscale=2, ncol=2,
-              loc="best", framealpha=0.7)
-    ax.set_xticks([]); ax.set_yticks([])
+    # Subplot derecho: etiquetas reales
+    unique_true = np.unique(true_labels)
+    cmap_true   = plt.cm.get_cmap("tab10", len(unique_true))
+    for i, lbl_int in enumerate(unique_true):
+        mask = true_labels == lbl_int
+        name = label_names[lbl_int] if lbl_int < len(label_names) else str(lbl_int)
+        ax2.scatter(
+            X_2d[mask, 0], X_2d[mask, 1],
+            c=[cmap_true(i)], s=5, alpha=0.6, linewidths=0,
+            label=name,
+        )
+    ax2.legend(markerscale=3, fontsize=7, loc="best")
+    ax2.set_title(f"Etiquetas reales — {title}")
+    ax2.set_xlabel("t-SNE dim 1")
+    ax2.set_ylabel("t-SNE dim 2")
 
-    # Derecha: etiquetas reales
-    ax = axes[1]
-    for i, name in enumerate(label_names):
-        m = true_labels == i
-        if m.sum() == 0:
-            continue
-        ax.scatter(X_2d[m, 0], X_2d[m, 1], s=8, alpha=0.55,
-                   color=palette[i % len(palette)], label=name)
-    ax.set_title("Etiquetas reales")
-    ax.legend(fontsize=7, markerscale=2, ncol=2,
-              loc="best", framealpha=0.7)
-    ax.set_xticks([]); ax.set_yticks([])
-
-    fig.tight_layout()
-    name = f"tsne_{title.lower().replace(' ', '_')[:30]}.png"
-    return _save(fig, name, out_dir)
+    plt.suptitle(f"Proyección t-SNE — {title}", fontsize=13)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / f"tsne_{safe_title}.png", dpi=150)
+    plt.close()
+    print(f"  ✓ tsne_{safe_title}.png")
 
 
 def fig_confusion_heatmap(
     pred_labels: np.ndarray,
     true_labels: np.ndarray,
     label_names: list[str],
-    title: str,
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
+    title:       str,
+) -> None:
     """
-    Heatmap normalizado por fila (etiquetas reales × clusters predichos).
-    Permite ver qué cluster captura cada tipo de vocalización.
-    """
-    from sklearn.metrics import confusion_matrix
-    n_pred = len(np.unique(pred_labels))
-    cm = confusion_matrix(
-        true_labels, pred_labels,
-        labels=list(range(len(label_names))),
-    )
-    cm_norm = cm.astype(float) / (cm.sum(axis=1, keepdims=True) + 1e-9)
+    Heatmap de la "matriz de confusión" del clustering:
+    filas = clusters predichos (C0..CK-1)
+    columnas = etiquetas reales
+    celda (i,j) = número de muestras del cluster i que son de la clase j
 
-    fig, ax = plt.subplots(figsize=(max(8, n_pred), max(5, len(label_names) * 0.6)))
-    sns.heatmap(
-        cm_norm, annot=True, fmt=".2f", cmap=CMAP_CONF,
-        xticklabels=[f"C{c}" for c in range(n_pred)],
-        yticklabels=label_names,
-        linewidths=0.3, linecolor="#eee",
-        vmin=0, vmax=1, ax=ax,
-        cbar_kws={"label": "Proporción"},
-    )
-    ax.set_xlabel("Cluster predicho")
-    ax.set_ylabel("Etiqueta real")
-    ax.set_title(title, fontweight="bold")
-    fig.tight_layout()
-    name = f"confusion_{title.lower().replace(' ', '_')[:30]}.png"
-    return _save(fig, name, out_dir)
+    ¿Qué indica esta matriz?
+    - Si cada fila tiene UN valor dominante alto → clusters puros (bueno)
+    - Si una fila tiene varios valores altos → el cluster mezcla clases (malo)
+    - Si dos filas tienen el mismo valor dominante → dos clusters capturan
+      la misma clase (señal de que K podría reducirse)
+
+    Normalización por filas: divide cada fila entre la suma de esa fila.
+    Así cada celda muestra el porcentaje de esa clase en ese cluster,
+    independientemente del tamaño del cluster.
+    """
+    safe_title = title.replace(" ", "_").lower()
+    n_clusters = len(np.unique(pred_labels))
+    n_classes  = len(label_names)
+
+    # Construir la matriz de confusión manualmente
+    conf_matrix = np.zeros((n_clusters, n_classes), dtype=int)
+    for c in range(n_clusters):
+        mask = pred_labels == c
+        if mask.sum() == 0:
+            continue
+        cnts = np.bincount(true_labels[mask], minlength=n_classes)
+        conf_matrix[c] = cnts
+
+    # Normalizar por filas (porcentaje de cada clase dentro del cluster)
+    row_sums = conf_matrix.sum(axis=1, keepdims=True)
+    conf_norm = np.where(row_sums > 0, conf_matrix / row_sums, 0)
+
+    fig, ax = plt.subplots(figsize=(12, 6))
+    im = ax.imshow(conf_norm, cmap="Blues", vmin=0, vmax=1, aspect="auto")
+    plt.colorbar(im, ax=ax, label="Proporción (normalizado por cluster)")
+
+    # Anotar cada celda con el valor numérico si es significativo
+    for i in range(n_clusters):
+        for j in range(n_classes):
+            val = conf_norm[i, j]
+            if val > 0.05:   # solo anotar si > 5% (evitar ruido visual)
+                color = "white" if val > 0.6 else "black"
+                ax.text(j, i, f"{val:.2f}", ha="center", va="center",
+                        fontsize=7, color=color)
+
+    ax.set_xticks(range(n_classes))
+    ax.set_xticklabels(label_names, rotation=45, ha="right", fontsize=8)
+    ax.set_yticks(range(n_clusters))
+    ax.set_yticklabels([f"C{c}" for c in range(n_clusters)])
+    ax.set_xlabel("Etiqueta real")
+    ax.set_ylabel("Cluster predicho")
+    ax.set_title(f"Heatmap Cluster vs Etiqueta Real — {title}")
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / f"confusion_{safe_title}.png", dpi=150)
+    plt.close()
+    print(f"  ✓ confusion_{safe_title}.png")
 
 
-def fig_vocabulary_table(
-    vocab: dict,
-    title: str,
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
+def fig_vocabulary_table(vocab: dict, title: str) -> None:
     """
-    Tabla visual del vocabulario desambiguado:
-    Cluster | Etiqueta dominante | Pureza | N muestras
+    Tabla visual del vocabulario descubierto por clustering.
+
+    Muestra para cada cluster:
+      - ID del cluster
+      - Etiqueta dominante (la más frecuente en ese cluster)
+      - Pureza (qué fracción del cluster es de esa etiqueta)
+      - Tamaño (número de segmentos en el cluster)
+
+    Las celdas de pureza se colorean de rojo (baja) a verde (alta)
+    usando un gradiente, lo que permite identificar de un vistazo
+    qué clusters son semánticamente coherentes.
     """
+    safe_title = title.replace(" ", "_").lower()
+
     rows = [
-        {
-            "Cluster": f"C{cid}",
-            "Etiqueta dominante": info["dominant_label"],
-            "Pureza": f"{info['purity']:.2f}",
-            "N": info["size"],
-        }
+        [f"C{cid}", info["dominant_label"],
+         f"{info['purity']:.2f}", f"{info['size']:,}"]
         for cid, info in sorted(vocab.items())
     ]
-    table_df = pd.DataFrame(rows)
+    columns = ["Cluster", "Etiqueta dominante", "Pureza", "N muestras"]
 
-    fig, ax = plt.subplots(figsize=(8, max(3, len(rows) * 0.45 + 1)))
+    fig, ax = plt.subplots(figsize=(9, max(3, len(rows) * 0.55 + 1)))
     ax.axis("off")
+
     tbl = ax.table(
-        cellText=table_df.values,
-        colLabels=table_df.columns,
+        cellText=rows,
+        colLabels=columns,
         loc="center",
         cellLoc="center",
     )
     tbl.auto_set_font_size(False)
     tbl.set_fontsize(10)
-    tbl.scale(1, 1.5)
+    tbl.auto_set_column_width([0, 1, 2, 3])
 
-    # Cabecera con color
-    for j in range(len(table_df.columns)):
-        tbl[(0, j)].set_facecolor("#7F77DD")
-        tbl[(0, j)].set_text_props(color="white", fontweight="bold")
+    # Colorear cabeceras
+    for j in range(len(columns)):
+        tbl[0, j].set_facecolor("#2C3E50")
+        tbl[0, j].set_text_props(color="white", fontweight="bold")
 
-    ax.set_title(title, fontweight="bold", pad=10)
-    fig.tight_layout()
-    name = f"vocab_{title.lower().replace(' ', '_')[:30]}.png"
-    return _save(fig, name, out_dir)
+    # Colorear celdas de pureza (columna 2) con gradiente rojo→verde
+    import matplotlib.colors as mcolors
+    cmap_rg = plt.cm.RdYlGn   # rojo-amarillo-verde
+
+    for i, (_, info) in enumerate(sorted(vocab.items()), start=1):
+        purity = info["purity"]
+        color  = cmap_rg(purity)   # purity ∈ [0,1] → color del gradiente
+        tbl[i, 2].set_facecolor(color)
+        # Contraste: texto blanco si fondo oscuro
+        brightness = 0.299*color[0] + 0.587*color[1] + 0.114*color[2]
+        tbl[i, 2].set_text_props(color="white" if brightness < 0.5 else "black")
+
+    ax.set_title(f"Vocabulario descubierto — {title}", fontsize=12, pad=12)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / f"vocab_{safe_title}.png", dpi=150, bbox_inches="tight")
+    plt.close()
+    print(f"  ✓ vocab_{safe_title}.png")
 
 
-# ─────────────────────────────────────────────────────────────
-# COMPARACIÓN FINAL
-# ─────────────────────────────────────────────────────────────
-
-def fig_comparison_bars(
-    metrics_mfcc: dict,
-    metrics_hubert: dict,
-    out_dir: Path = FIGURES_DIR,
-) -> Path:
+def fig_comparison_bars(metrics_mfcc: dict, metrics_hubert: dict) -> None:
     """
-    Gráfico de barras agrupadas comparando las 4 métricas de clustering
-    entre Prueba 1 (MFCC) y Prueba 2 (HuBERT).
+    Barras agrupadas comparando las 4 métricas de MFCC vs HuBERT.
+
+    Para cada métrica hay dos barras lado a lado: azul (MFCC) y naranja (HuBERT).
+    La barra más alta indica el método ganador en esa métrica.
+    Los valores se anotan encima de cada barra para facilitar la lectura exacta.
+
+    Esta es la figura central del TFG: responde visualmente la pregunta
+    "¿qué representación es mejor para descubrir vocabulario canino?"
     """
-    metric_keys   = ["silhouette", "nmi", "ari", "purity"]
-    metric_labels = ["Silhouette", "NMI", "ARI", "Pureza"]
+    metrics_keys  = ["silhouette", "nmi", "ari", "purity"]
+    metrics_names = ["Silhouette", "NMI", "ARI", "Pureza"]
+    mfcc_vals   = [metrics_mfcc[k]   for k in metrics_keys]
+    hubert_vals = [metrics_hubert[k] for k in metrics_keys]
 
-    x = np.arange(len(metric_keys))
-    w = 0.35
+    x     = np.arange(len(metrics_keys))
+    width = 0.35   # ancho de cada barra
 
-    fig, ax = plt.subplots(figsize=(9, 5))
-    bars1 = ax.bar(x - w / 2,
-                   [metrics_mfcc[k]   for k in metric_keys],
-                   w, label="Prueba 1: MFCC",   color="#7F77DD", alpha=0.88)
-    bars2 = ax.bar(x + w / 2,
-                   [metrics_hubert[k] for k in metric_keys],
-                   w, label="Prueba 2: HuBERT", color="#1D9E75", alpha=0.88)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    bars1 = ax.bar(x - width/2, mfcc_vals,   width, label="MFCC",   color="#4C72B0")
+    bars2 = ax.bar(x + width/2, hubert_vals, width, label="HuBERT", color="#DD8452")
 
-    ax.bar_label(bars1, fmt="%.3f", padding=3, fontsize=9)
-    ax.bar_label(bars2, fmt="%.3f", padding=3, fontsize=9)
+    # Anotar valores encima de cada barra
+    for bar in bars1:
+        ax.text(bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + 0.01,
+                f"{bar.get_height():.3f}",
+                ha="center", va="bottom", fontsize=9, color="#4C72B0")
+    for bar in bars2:
+        ax.text(bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + 0.01,
+                f"{bar.get_height():.3f}",
+                ha="center", va="bottom", fontsize=9, color="#DD8452")
 
     ax.set_xticks(x)
-    ax.set_xticklabels(metric_labels, fontsize=11)
-    ax.set_ylim(0, 1.2)
-    ax.set_ylabel("Puntuación")
-    ax.set_title("Comparación MFCC vs HuBERT", fontweight="bold")
-    ax.axhline(0.5, ls="--", color="#888", lw=0.9, alpha=0.6)
-    ax.legend(fontsize=10, framealpha=0.85)
-    sns.despine(ax=ax)
-    fig.tight_layout()
-    return _save(fig, "10_comparison_mfcc_vs_hubert.png", out_dir)
+    ax.set_xticklabels(metrics_names, fontsize=11)
+    ax.set_ylabel("Valor de la métrica")
+    ax.set_ylim(0, 1.15)
+    ax.set_title("Comparación MFCC vs HuBERT — Métricas de clustering")
+    ax.legend(fontsize=11)
+    ax.axhline(y=1.0, color="gray", linestyle="--", alpha=0.3)  # línea de referencia
+
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "comparacion_mfcc_vs_hubert.png", dpi=150)
+    plt.close()
+    print(f"  ✓ comparacion_mfcc_vs_hubert.png")
